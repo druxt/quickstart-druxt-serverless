@@ -1,5 +1,5 @@
 {
-    "_hash": "d34d9018f72a3685d9f4a24824d6f11fdb5f3b33c15a86cb46b9cbd4fcecd22a",
+    "_hash": "a0d7a54d6a8a10d4920b2d059302f034089ab49b042b759b0e826ccba6fddc06",
     "patches": {
         "drupal/tome": [
             {
@@ -17,6 +17,16 @@
                 "description": "Declare normalizer supported types so entity-specific normalizers are used",
                 "url": "patches/tome-normalizer-supported-types.patch",
                 "sha256": "c857235b91961a030bfb0d63673fd2756aca4d72025a3463ddd8445d3bae0b06",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            },
+            {
+                "package": "drupal/tome",
+                "description": "Sort the content index so its order does not depend on export order",
+                "url": "patches/tome-deterministic-content-index.patch",
+                "sha256": "0fa9e0a2c65059fc11208f9ad1f0f059e0e82959b42a1ccce196f55f02f52e98",
                 "depth": 1,
                 "extra": {
                     "provenance": "root"
