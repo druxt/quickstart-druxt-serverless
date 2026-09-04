@@ -107,7 +107,8 @@
         },
         "patches": {
             "drupal/tome": {
-                "Fix subprocess commands built with a joined string, not an argv array": "patches/tome-process-array-not-string.patch"
+                "Fix subprocess commands built with a joined string, not an argv array": "patches/tome-process-array-not-string.patch",
+                "Declare normalizer supported types so entity-specific normalizers are used": "patches/tome-normalizer-supported-types.patch"
             }
         }
     }
