@@ -25,7 +25,7 @@ minor is for.
 
 ### Breaking changes
 
-- Drupal 9 to **Drupal 11.4.5**, with druxt on 1.2 and tome on 1.16,
+- Drupal 9 to **Drupal 11.4.14**, with druxt on 1.3 and tome on 1.16,
   both D11-compatible releases.
 - The Gitpod configuration is gone, replaced by a dev container and CI.
 
@@ -108,15 +108,27 @@ minor is for.
 
 ### Dependencies
 
-- `drupal/decoupled_router` is held below 2.0.7. That release gave
+- Drupal core 11.4.14, the latest patch release within the existing
+  constraint.
+- `drupal/druxt` `^1.3.1` and `drupal/decoupled_router` `^2.0`, locked at
+  1.3.1 and 2.0.7. decoupled_router 2.0.7 gave
   `RouterPathTranslatorSubscriber::onPathTranslation()` a `: void` return
-  type, and druxt 1.2.1 declares its three subscribers without one, so
-  the container fails to rebuild: `drush cr` aborts, Drupal keeps serving
-  from the old container, and druxt's subscribers are silently absent.
-  Nothing here required decoupled_router directly, so only the lock stood
-  between an update and a broken site. The constraint comes off when
-  druxt releases a version carrying the fix
-  ([#3618675](https://www.drupal.org/i/3618675)).
+  type, and druxt 1.2.1 declared its three subscribers without one, so
+  the container failed to rebuild: `drush cr` aborted, Drupal kept
+  serving from the old container, and druxt's subscribers were silently
+  absent. druxt 1.2.2 carried the fix
+  ([#3618675](https://www.drupal.org/i/3618675)), so the hold below
+  2.0.7 is gone. `^1.3.1` requires the release that also makes the exposed
+  JSON:API resource list configurable at `/admin/config/services/druxt`
+  behind an `administer druxt` permission
+  ([#3309969](https://www.drupal.org/i/3309969)) and sets the CORS
+  `allowedMethods` default, so cross-origin requests from a browser succeed.
+  The floor is 1.3.1 rather than 1.3.0 because 1.3.0 fails with a fatal error when it is
+  enabled on a site that already runs JSON:API.
+- The local `ViewsPathTranslatorSubscriber` patch is dropped: both fixes
+  it carried shipped in druxt 1.2.2
+  ([#3558380](https://www.drupal.org/i/3558380),
+  [#3618677](https://www.drupal.org/i/3618677)).
 - Dependabot no longer files version updates. Renovate covers the same
   ecosystems and carries the auto-merge policy, so every bump was
   arriving twice. Dependabot security alerts are unaffected.

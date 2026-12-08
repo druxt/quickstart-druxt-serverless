@@ -1,18 +1,6 @@
 {
-    "_hash": "ab06c2732e6997777e25ed4b8b189fc9757e5273cbcbe8612e783f7a8d18ebdb",
+    "_hash": "3ff372b134b9fad4edb9e615a6ec642eed352f5f87a2135580c7e4e4166e92a3",
     "patches": {
-        "drupal/druxt": [
-            {
-                "package": "drupal/druxt",
-                "description": "Fix ViewsPathTranslatorSubscriber crash on views with no JSON:API route",
-                "url": "patches/druxt-views-path-translator-route-name.patch",
-                "sha256": "fd5654d5cdcea769f3be061dd0e74e9fdf03af960b929959b8d806dbad147077",
-                "depth": 1,
-                "extra": {
-                    "provenance": "root"
-                }
-            }
-        ],
         "drupal/tome": [
             {
                 "package": "drupal/tome",
