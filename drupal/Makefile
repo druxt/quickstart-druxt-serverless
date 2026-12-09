@@ -74,7 +74,9 @@ ifeq (drush,$(firstword $(MAKECMDGOALS)))
   # It only applies to goals with no rule of their own, though, so a Drush
   # argument that happens to share a name with a real target (`make drush help`)
   # would run Drush *and* that target. Refuse that rather than quietly do both.
-  DRUSH_GOAL_CLASH := $(filter $(MAKE_TARGETS),$(DRUSH_RUN_ARGS))
+  # Check the goals, not DRUSH_RUN_ARGS: a DRUSH_RUN_ARGS given on the command
+  # line overrides the assignment above, and is the escape hatch below.
+  DRUSH_GOAL_CLASH := $(filter $(MAKE_TARGETS),$(wordlist 2,$(words $(MAKECMDGOALS)),$(MAKECMDGOALS)))
   ifneq ($(DRUSH_GOAL_CLASH),)
     $(error `$(DRUSH_GOAL_CLASH)` is also a make target, so `make drush \
       $(DRUSH_RUN_ARGS)` would run both. Use: make drush \
