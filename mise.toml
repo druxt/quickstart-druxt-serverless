@@ -1,11 +1,13 @@
 # Toolchain for the whole mono-repo: one `mise install` provides both.
 # Node matches .nvmrc (kept for nvm users); PHP matches drupal/composer.json.
+# Node 16 is for the site (Nuxt 2 / Druxt 0.x). The root lint and
+# test:scripts checks need Node 22 - see "Node versions" in README.md.
 #
 # No separate "npm" tool: mise has no core plugin for it (npm always ships
-# bundled with Node). This Node version bundles npm 8.15.0, matching
+# bundled with Node). This Node version bundles npm 8.19.2, matching
 # package.json's "packageManager" field.
 [tools]
-node = "16.17.0"
+node = "16.18.1"
 php = "8.4"
 
 [tasks.setup]
@@ -17,7 +19,7 @@ description = "Ensure the backend is up, then run the Nuxt dev server (port 3000
 run = "npm run dev"
 
 [tasks.build]
-description = "Build the Nuxt frontend for production."
+description = "Ensure the backend is up, then build the Nuxt frontend for production."
 run = "npm run build"
 
 [tasks.start]

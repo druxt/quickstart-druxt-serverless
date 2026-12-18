@@ -21,8 +21,8 @@ const HOST = '127.0.0.1'
 const PORT_RANGE = `${FRONTEND_PORTS[0]}-${FRONTEND_PORTS[FRONTEND_PORTS.length - 1]}`
 const ENV_PORT = Number(process.env.PORT)
 // A usable PORT in the environment is a decision; the default is only a
-// starting point. An empty or unparsable one is neither.
-const PORT_IS_EXPLICIT = Number.isInteger(ENV_PORT) && ENV_PORT > 0
+// starting point. An empty, unparsable or out-of-range one is neither.
+const PORT_IS_EXPLICIT = Number.isInteger(ENV_PORT) && ENV_PORT >= 1 && ENV_PORT <= 65535
 const REQUESTED_PORT = PORT_IS_EXPLICIT ? ENV_PORT : FRONTEND_PORTS[0]
 
 /**

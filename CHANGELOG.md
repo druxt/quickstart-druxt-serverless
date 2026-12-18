@@ -15,6 +15,15 @@ While it does, the usual 0.x reading applies:
 - **Patch** - fixes and dependency updates that leave the documented
   setup alone.
 
+## Unreleased
+
+### Changed
+
+- Druxt 0.25: `druxt-site` `^0.15.2`, which brings `druxt` 0.25.2 and the
+  other Druxt packages of that release. The Druxt server cache stays off
+  (`druxt.cache: false`).
+- Node 16.18.1 and npm 8.19.2, the versions the other starter kits pin.
+
 ## 0.3.0 (2026-08-21)
 
 A full modernization: Drupal 11, a local backend that needs no Docker,

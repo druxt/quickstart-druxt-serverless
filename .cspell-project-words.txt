@@ -50,6 +50,7 @@ openvscode
 phpsab
 phpstan
 phpunit
+pidfile
 repository
 setuptools
 shivammathur

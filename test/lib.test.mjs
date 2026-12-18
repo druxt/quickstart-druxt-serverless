@@ -33,6 +33,7 @@ import {
   run,
   runNpm,
   SETUP_LOCK_DIR,
+  SETUP_RECOVERY_DIR,
   setupLockContentionMessage,
   setupLockInfo,
   toolAvailable,
@@ -139,6 +140,48 @@ describe('the setup lock', () => {
     )
     assert.equal(setupLockInfo(), null, 'a dead owner means stale')
     assert.equal(fs.existsSync(SETUP_LOCK_DIR), false, 'and the debris is gone')
+  })
+
+  it('leaves a stale lock alone while another setup is recovering it', () => {
+    // The other setup holds the recovery lock: it is mid-way through
+    // rechecking this same lock, and may already have replaced it.
+    fs.mkdirSync(SETUP_LOCK_DIR, { recursive: true })
+    fs.writeFileSync(
+      path.join(SETUP_LOCK_DIR, 'lock.json'),
+      JSON.stringify({ pid: 0x7fffffff, startedAt: Date.now() })
+    )
+    fs.mkdirSync(SETUP_RECOVERY_DIR)
+    try {
+      assert.notEqual(setupLockInfo(), null, 'reported held')
+      assert.equal(fs.existsSync(SETUP_LOCK_DIR), true, 'and not removed')
+    } finally {
+      fs.rmSync(SETUP_RECOVERY_DIR, { recursive: true, force: true })
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    }
+  })
+
+  it('stops listening for exit once released', () => {
+    const before = process.listenerCount('exit')
+    acquireSetupLock()
+    assert.equal(process.listenerCount('exit'), before + 1)
+    releaseSetupLock()
+    assert.equal(process.listenerCount('exit'), before)
+  })
+
+  it('never removes a lock another setup took after it released', () => {
+    // A second setup can take the lock between this one's release and its
+    // exit, and this one's exit must not delete that live lock.
+    acquireSetupLock()
+    releaseSetupLock()
+    fs.mkdirSync(SETUP_LOCK_DIR, { recursive: true })
+    const other = { pid: process.ppid, startedAt: Date.now() }
+    fs.writeFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), JSON.stringify(other))
+    try {
+      releaseSetupLock()
+      assert.deepEqual(setupLockInfo(), other, 'the other setup still holds it')
+    } finally {
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    }
   })
 
   it('treats a lock it cannot read as held', () => {
@@ -268,8 +311,14 @@ describe('phpVersion', () => {
   })
 
   it('is null when there is no php at all', () => {
-    process.env.PATH = path.dirname(process.execPath)
-    assert.equal(phpVersion(), null)
+    // An empty directory, not node's own: that one can hold a php too.
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-no-php-'))
+    try {
+      process.env.PATH = empty
+      assert.equal(phpVersion(), null)
+    } finally {
+      fs.rmSync(empty, { recursive: true, force: true })
+    }
   })
 })
 
