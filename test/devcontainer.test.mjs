@@ -127,6 +127,16 @@ describe('the welcome guide', () => {
     assert.match(output, new RegExp(`Backend: running at ${url}`))
   })
 
+  it('reads a BASE_URL with a carriage return and trailing spaces', async () => {
+    const server = http.createServer((request, response) => response.end('ok'))
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${server.address().port}`
+    writeEnv([`BASE_URL="${url}"  \r`])
+    const { output } = await runScript(workspace, 'welcome.sh')
+    server.close()
+    assert.match(output, new RegExp(`Backend: running at ${url}\n`))
+  })
+
   it('says the backend is not answering when nothing listens', async () => {
     // Take a free port, then let it go: nothing is listening there.
     const probe = net.createServer()
@@ -152,6 +162,26 @@ describe('the welcome guide', () => {
     const { code, output } = await runScript(workspace, 'post-start.sh')
     assert.equal(code, 0, output)
     assert.match(output, /did not start\. Run: npm run devtools -- start/)
+  })
+
+  it('leaves an external backend alone, and restarts the local one', async () => {
+    // After local provisioning, BASE_URL can be pointed at another backend.
+    // Starting the local one would write its URL back over that choice.
+    const marker = path.join(workspace, 'started')
+    fs.writeFileSync(
+      path.join(workspace, 'drupal', '.devtools', 'start'),
+      `#!/bin/sh\ntouch '${marker}'\n`,
+      { mode: 0o755 }
+    )
+    writeEnv(['BASE_URL=https://cms.example.com'])
+    const external = await runScript(workspace, 'post-start.sh')
+    assert.equal(external.code, 0, external.output)
+    assert.equal(fs.existsSync(marker), false, 'the local backend was started')
+    assert.match(external.output, /external backend at https:\/\/cms\.example\.com/)
+
+    writeEnv(['BASE_URL=http://127.0.0.1:8888'])
+    await runScript(workspace, 'post-start.sh')
+    assert.equal(fs.existsSync(marker), true, 'the local backend was not started')
   })
 })
 

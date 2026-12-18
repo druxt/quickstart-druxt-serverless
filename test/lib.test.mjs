@@ -160,6 +160,30 @@ describe('the setup lock', () => {
     }
   })
 
+  it('stops listening for exit once released', () => {
+    const before = process.listenerCount('exit')
+    acquireSetupLock()
+    assert.equal(process.listenerCount('exit'), before + 1)
+    releaseSetupLock()
+    assert.equal(process.listenerCount('exit'), before)
+  })
+
+  it('never removes a lock another setup took after it released', () => {
+    // A second setup can take the lock between this one's release and its
+    // exit, and this one's exit must not delete that live lock.
+    acquireSetupLock()
+    releaseSetupLock()
+    fs.mkdirSync(SETUP_LOCK_DIR, { recursive: true })
+    const other = { pid: process.ppid, startedAt: Date.now() }
+    fs.writeFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), JSON.stringify(other))
+    try {
+      releaseSetupLock()
+      assert.deepEqual(setupLockInfo(), other, 'the other setup still holds it')
+    } finally {
+      fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    }
+  })
+
   it('treats a lock it cannot read as held', () => {
     // Mid-write by the other setup: staleness cannot be proven, so the
     // safe answer is held.

@@ -13,10 +13,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cat "$root/.devcontainer/WELCOME.txt"
 echo
 
-base_url=""
-if [ -f "$root/.env" ]; then
-  base_url="$(sed -n 's/^[[:space:]]*BASE_URL[[:space:]]*=[[:space:]]*//p' "$root/.env" | tail -n 1 | tr -d "\"'")"
-fi
+# shellcheck source=SCRIPTDIR/base-url.sh
+. "$root/.devcontainer/base-url.sh"
+base_url="$(read_base_url "$root/.env")"
 
 if [ -z "$base_url" ]; then
   echo "Backend: not set up - setup did not finish. Run: npm run setup"
