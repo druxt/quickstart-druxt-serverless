@@ -30,6 +30,7 @@ $webserver_host = $webserver['host'];
 $webserver_port = $webserver['port'];
 
 $webserver_wait_timeout = (int) getenv_default('WEBSERVER_WAIT_TIMEOUT', '20');
+$webserver_serve_timeout = (int) getenv_default('WEBSERVER_SERVE_TIMEOUT', '120');
 
 // Enable Xdebug when XDEBUG env var is set.
 $xdebug_enabled = getenv_default('XDEBUG', '') !== '';
@@ -52,7 +53,17 @@ if ($xdebug_enabled) {
 }
 
 TASK('Stopping previously started services, if any.');
-stop_webserver($webserver_port);
+stop_webserver();
+
+// Anything still listening is not this checkout's server, and stop never
+// touches it - starting anyway would leave BASE_URL pointing at someone
+// else's site.
+if (port_in_use($webserver_host, $webserver_port)) {
+  FAIL('Port %s is in use by another process, not this checkout\'s server. Stop that process, or set WEBSERVER_PORT in ../.env to a free port and re-run.', $webserver_port);
+}
+
+ensure_runtime_dir();
+$log_file = server_log_file();
 
 TASK('Starting the PHP webserver (docroot: web/).');
 NOTE('Waiting up to %s seconds for the server to be ready.', (string) $webserver_wait_timeout);
@@ -65,11 +76,12 @@ $cwd = (string) getcwd();
 // blocks forever waiting for a pipe that's still held open, even though
 // the actual PHP server started and is serving requests just fine.
 passthru(sprintf(
-  '(cd %s/web && exec nohup php%s -S %s:%s -t . .ht.router.php </dev/null >/tmp/quickstart-serverless-drupal-php-server.log 2>&1) & echo $! > %s',
+  '(cd %s/web && exec nohup php%s -S %s:%s -t . .ht.router.php </dev/null >%s 2>&1) & echo $! > %s',
   escapeshellarg($cwd),
   $xdebug_flags,
   escapeshellarg($webserver_host),
   escapeshellarg($webserver_port),
+  escapeshellarg($log_file),
   escapeshellarg(server_pid_file())
 ));
 
@@ -79,27 +91,40 @@ for ($i = 0; $i < $webserver_wait_timeout; $i++) {
   // Liveness: a cold first start (fresh site, no opcache) can take a
   // while - dots show the script is waiting, not hung.
   echo '.';
-  $fp = @fsockopen($webserver_host, (int) $webserver_port, $errno, $errstr, 1);
-  if ($fp !== FALSE) {
-    fclose($fp);
+  if (port_in_use($webserver_host, $webserver_port) && own_server_pid() !== NULL) {
     $ready = TRUE;
     break;
   }
 }
 echo PHP_EOL;
 if (!$ready) {
-  $log = @file_get_contents('/tmp/quickstart-serverless-drupal-php-server.log') ?: '';
+  $log = @file_get_contents($log_file) ?: '';
   FAIL('Unable to start inbuilt PHP server' . ($log !== '' ? "\n" . $log : ''));
 }
 PASS('Server started successfully.');
 
 TASK('Checking that the server can serve content.');
-// Generous timeout: the very first request pays for a cold Drupal
-// bootstrap (container build, twig compile) with no opcache.
+// Retried until a deadline rather than one request: the first requests
+// pay for a cold Drupal bootstrap (container build, twig compile) with
+// no opcache, which on a slow disk or a busy machine outlasts any single
+// timeout.
+NOTE('Waiting up to %s seconds for the first page.', (string) $webserver_serve_timeout);
 $context = stream_context_create(['http' => ['method' => 'HEAD', 'timeout' => 15, 'ignore_errors' => TRUE]]);
-$headers = @get_headers(sprintf('http://%s:%s', $webserver_host, $webserver_port), FALSE, $context);
-if ($headers === FALSE || !isset($headers[0]) || (!str_contains($headers[0], '200') && !str_contains($headers[0], '30'))) {
-  FAIL('Server is started, but site cannot be served.');
+$deadline = time() + $webserver_serve_timeout;
+$status = '';
+do {
+  $headers = @get_headers(sprintf('http://%s:%s', $webserver_host, $webserver_port), FALSE, $context);
+  $status = is_array($headers) && isset($headers[0]) ? (string) $headers[0] : '';
+  if (preg_match('/^HTTP\/\S+\s+(200|30\d)\b/', $status)) {
+    break;
+  }
+  $status = $status === '' ? 'no response' : $status;
+  echo '.';
+  sleep(2);
+} while (time() < $deadline);
+echo PHP_EOL;
+if (!preg_match('/^HTTP\/\S+\s+(200|30\d)\b/', $status)) {
+  FAIL('Server is started, but site cannot be served (last response: %s). Log: %s', $status, $log_file);
 }
 PASS('Server can serve content.');
 

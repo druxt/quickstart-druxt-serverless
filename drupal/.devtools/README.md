@@ -74,5 +74,7 @@ your local checkout. It's never committed.
 | --- | --- | --- |
 | `WEBSERVER_HOST` | `127.0.0.1` | PHP server bind host |
 | `WEBSERVER_PORT` | auto-discovered (8888+) | PHP server port |
-| `DB_FILE` | `/tmp/quickstart-serverless-drupal-site.sqlite` | SQLite database path |
+| `DB_FILE` | `drupal/.data/site.sqlite` | SQLite database path |
+| `WEBSERVER_WAIT_TIMEOUT` | `20` | Seconds `start` waits for the port to open |
+| `WEBSERVER_SERVE_TIMEOUT` | `120` | Seconds `start` keeps retrying the first page |
 | `XDEBUG` | unset | Set to any value to enable Xdebug |

@@ -7,7 +7,7 @@ help:
 	@echo "========"
 	@echo "setup      - Install frontend deps, provision Drupal (SQLite), start the backend."
 	@echo "dev        - Ensure the backend is up, then run the Nuxt dev server (port 3000)."
-	@echo "build      - Build the Nuxt frontend for production."
+	@echo "build      - Ensure the backend is up, then build the Nuxt frontend for production."
 	@echo "start      - Ensure the backend is up, then serve the built frontend (port 3000)."
 	@echo "stop       - Stop the local (.devtools) backend. No-op for DDEV/external backends."
 	@echo "assemble   - Install Composer dependencies (backend)."
