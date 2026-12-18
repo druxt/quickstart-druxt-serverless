@@ -136,3 +136,4 @@ Temporary Items
 # CI - never committed, see .vale.ini.
 /styles/
 .setup.lock/
+.setup.lock.recovery/

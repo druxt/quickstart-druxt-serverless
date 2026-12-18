@@ -14,7 +14,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,14 +25,17 @@ import { FRONTEND_PORTS } from '../scripts/lib.mjs'
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 let workspace
+let emptyBin
 
 before(() => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-guards-'))
+  emptyBin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-empty-bin-'))
   fs.cpSync(path.join(REPO, 'scripts'), path.join(workspace, 'scripts'), { recursive: true })
 })
 
 after(() => {
   fs.rmSync(workspace, { recursive: true, force: true })
+  fs.rmSync(emptyBin, { recursive: true, force: true })
 })
 
 /** Hold a TCP port so the guards see it as occupied. */
@@ -57,24 +59,46 @@ function occupyPort(port) {
 }
 
 /**
- * A backend that answers the OAuth check the way a provisioned Drupal
- * does: authorize redirects to the login form, and a bogus code is
- * rejected as a bad code. dev.mjs gets past `checkOauth` and reaches
- * its port handling, then fails trying to start Nuxt - there is no
- * nuxt/ in the throwaway workspace, which is what ends each run.
+ * A stand-in for this checkout's own .devtools backend: a child process
+ * whose command line reads `php -S` (the script is named php), recorded
+ * in the workspace's pidfile the way .devtools/start records the real
+ * one. ensureBackend accepts only that as "ours", so dev.mjs gets past it
+ * and reaches its port handling, then fails trying to start Nuxt - there
+ * is no nuxt/ in the throwaway workspace, which is what ends each run.
  */
 function stubBackend() {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-stub-php-'))
+  const script = path.join(bin, 'php')
+  fs.writeFileSync(
+    script,
+    [
+      "const http = require('node:http')",
+      'const server = http.createServer((request, response) => {',
+      "  response.writeHead(302, { location: '/user/login' })",
+      '  response.end()',
+      '})',
+      "server.listen(0, '127.0.0.1', () => console.log(server.address().port))",
+    ].join('\n')
+  )
+  const child = spawn(process.execPath, [script, '-S', '127.0.0.1'], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  })
+  const runtime = path.join(workspace, 'drupal', '.data')
+  fs.mkdirSync(runtime, { recursive: true })
+  fs.writeFileSync(path.join(runtime, 'php-server.pid'), String(child.pid))
   return new Promise((resolve) => {
-    const server = http.createServer((request, response) => {
-      if (request.url.startsWith('/oauth/token')) {
-        response.writeHead(400, { 'content-type': 'application/json' })
-        response.end(JSON.stringify({ error: 'invalid_grant' }))
-        return
-      }
-      response.writeHead(302, { location: '/user/login' })
-      response.end()
+    child.stdout.once('data', (chunk) => {
+      resolve({
+        port: Number(String(chunk).trim()),
+        server: {
+          close() {
+            child.kill()
+            fs.rmSync(path.join(runtime, 'php-server.pid'), { force: true })
+            fs.rmSync(bin, { recursive: true, force: true })
+          },
+        },
+      })
     })
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }))
   })
 }
 
@@ -90,8 +114,9 @@ function run(script, { env = {}, stripPhp = false } = {}) {
     delete childEnv.PORT
     Object.assign(childEnv, env)
     if (stripPhp) {
-      // Keep node reachable, drop everything that could provide php.
-      childEnv.PATH = path.dirname(process.execPath)
+      // An empty directory, not node's own: that one can hold a php too.
+      // The child is started through the absolute process.execPath.
+      childEnv.PATH = emptyBin
     }
     const child = spawn(process.execPath, [path.join(workspace, 'scripts', script)], {
       env: childEnv,
@@ -158,6 +183,26 @@ describe('dev guards', () => {
     assert.equal(code, 1)
     assert.match(output, /Ports 3000-3009 are all in use/)
     assert.match(output, /random port/)
+  })
+})
+
+describe('the backend guard', () => {
+  it('never mistakes another listener on the backend port for its own server', async () => {
+    // Another checkout of this repo, or another project entirely, on the
+    // port BASE_URL names. Using it would point the frontend at the wrong
+    // site, and starting over it would fail - so it says so instead.
+    const other = await occupy()
+    writeEnv([`BASE_URL=http://127.0.0.1:${other.port}`])
+
+    const { code, output } = await run('dev.mjs')
+    other.server.close()
+
+    assert.equal(code, 1)
+    assert.match(
+      output,
+      new RegExp(`Port ${other.port} is in use, but not by this checkout's backend`)
+    )
+    assert.match(output, /WEBSERVER_PORT/)
   })
 })
 

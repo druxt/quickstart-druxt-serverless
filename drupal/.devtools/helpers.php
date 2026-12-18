@@ -245,66 +245,120 @@ function find_free_port(int $start = 8888, int $max_attempts = 100): int {
 }
 
 /**
- * Stop the dev webserver started by .devtools/start.
+ * The PID of this checkout's own dev webserver, or NULL if none runs.
  *
- * Prefers the pidfile written at start time, falling back to whatever is
- * bound to the dev port for servers started before the pidfile existed
- * (or via WEBSERVER_PORT changes). Every candidate PID is verified to
- * still be a PHP dev server before it is signalled - the OS reuses PIDs,
- * and the port may hold an unrelated service.
+ * Ours means: named in this checkout's pidfile, still a `php -S`
+ * process (the OS reuses PIDs), and serving this checkout's web/ when
+ * the working directory can be read. Whatever else listens on the port
+ * - another checkout, another project - is never treated as ours.
  */
-function stop_webserver(string $port): void {
+function own_server_pid(): ?int {
   $pid_file = server_pid_file();
-  $candidates = [];
-
-  if (is_file($pid_file)) {
-    $pid = trim((string) file_get_contents($pid_file));
-    if ($pid !== '' && ctype_digit($pid)) {
-      $candidates[] = (int) $pid;
-    }
-    @unlink($pid_file);
+  if (!is_file($pid_file)) {
+    return NULL;
+  }
+  $pid = trim((string) file_get_contents($pid_file));
+  if ($pid === '' || !ctype_digit($pid)) {
+    return NULL;
   }
 
-  // The pidfile can go stale - e.g. a server left running from an earlier
-  // session, or a pidfile write that raced with the process it names.
-  $port_pids = [];
-  @exec(sprintf('lsof -ti:%s 2>/dev/null', escapeshellarg($port)), $port_pids);
-  foreach ($port_pids as $pid) {
-    $pid = trim((string) $pid);
-    if ($pid !== '' && ctype_digit($pid)) {
-      $candidates[] = (int) $pid;
-    }
+  $command = trim((string) @shell_exec(sprintf('ps -p %d -o command= 2>/dev/null', $pid)));
+  if ($command === '' || !str_contains($command, 'php') || !str_contains($command, ' -S ')) {
+    return NULL;
   }
 
-  $targets = array_filter(array_unique($candidates), function (int $pid): bool {
-    $command = trim((string) @shell_exec(sprintf('ps -p %d -o command= 2>/dev/null', $pid)));
-    return $command !== '' && str_contains($command, 'php') && str_contains($command, '-S');
-  });
-  if ($targets === []) {
+  // /proc on Linux, lsof elsewhere (macOS); neither available leaves the
+  // pidfile and command checks above as the evidence.
+  $cwd = @readlink(sprintf('/proc/%d/cwd', $pid));
+  if ($cwd === FALSE) {
+    $lsof = (string) @shell_exec(sprintf('lsof -a -p %d -d cwd -Fn 2>/dev/null', $pid));
+    $cwd = preg_match('/^n(.+)$/m', $lsof, $matches) ? $matches[1] : FALSE;
+  }
+  if ($cwd !== FALSE && realpath($cwd) !== realpath((string) getcwd() . '/web')) {
+    return NULL;
+  }
+
+  return (int) $pid;
+}
+
+/**
+ * Stop the dev webserver started by .devtools/start in this checkout.
+ *
+ * Only ever signals the process named in this checkout's pidfile, after
+ * own_server_pid() confirms it is still that server - never whatever
+ * happens to be bound to the port.
+ */
+function stop_webserver(): void {
+  $pid = own_server_pid();
+  @unlink(server_pid_file());
+  if ($pid === NULL) {
     return;
   }
 
   // TERM first so the server can exit cleanly; escalate only if it lingers.
-  foreach ($targets as $pid) {
-    @exec(sprintf('kill %d 2>/dev/null', $pid));
-  }
-  usleep(500000);
-  foreach ($targets as $pid) {
-    if (trim((string) @shell_exec(sprintf('ps -p %d -o pid= 2>/dev/null', $pid))) !== '') {
-      @exec(sprintf('kill -9 %d 2>/dev/null', $pid));
+  @exec(sprintf('kill %d 2>/dev/null', $pid));
+  for ($i = 0; $i < 10; $i++) {
+    usleep(200000);
+    if (trim((string) @shell_exec(sprintf('ps -p %d -o pid= 2>/dev/null', $pid))) === '') {
+      return;
     }
   }
+  @exec(sprintf('kill -9 %d 2>/dev/null', $pid));
+}
+
+/**
+ * Whether anything accepts connections on host:port.
+ */
+function port_in_use(string $host, string $port): bool {
+  $fp = @fsockopen($host, (int) $port, $errno, $errstr, 1);
+  if ($fp === FALSE) {
+    return FALSE;
+  }
+  fclose($fp);
+  return TRUE;
+}
+
+/**
+ * Directory for this checkout's runtime files: database, log, pidfile.
+ *
+ * Inside the checkout (gitignored), never a fixed /tmp name: a fixed
+ * name is shared by every clone of this repo on the machine, so one
+ * checkout would reuse, wipe or stop another's site. cwd is stable here -
+ * every .devtools script runs from drupal/.
+ */
+function runtime_dir(): string {
+  return (string) getcwd() . '/.data';
+}
+
+/**
+ * Create the runtime directory if it does not exist yet.
+ */
+function ensure_runtime_dir(): void {
+  $dir = runtime_dir();
+  if (!is_dir($dir) && !@mkdir($dir, 0775, TRUE) && !is_dir($dir)) {
+    FAIL('Unable to create %s', $dir);
+  }
+}
+
+/**
+ * Default SQLite database path, overridable with DB_FILE.
+ */
+function default_db_file(): string {
+  return runtime_dir() . '/site.sqlite';
+}
+
+/**
+ * Path of the dev webserver's log file.
+ */
+function server_log_file(): string {
+  return runtime_dir() . '/php-server.log';
 }
 
 /**
  * Path of the pidfile tracking the dev webserver process.
  */
 function server_pid_file(): string {
-  // Unique per checkout: a fixed name is shared by every clone of this
-  // repo on the machine, letting one checkout's `stop` kill another
-  // checkout's server (the pidfile written last wins). cwd is stable
-  // here - every .devtools script runs from drupal/.
-  return sprintf('/tmp/quickstart-serverless-drupal-php-server-%s.pid', hash('sha256', (string) getcwd()));
+  return runtime_dir() . '/php-server.pid';
 }
 
 /**
@@ -443,7 +497,9 @@ function drush(string $command, mixed $args = NULL, ?int &$exit_code = NULL): st
     $command = sprintf($command, ...array_map(escapeshellarg(...), $args));
   }
 
-  $exit_code_provided = $exit_code !== NULL;
+  // Whether the argument was passed, not its value: a caller may pass an
+  // uninitialised (NULL) variable to capture the code.
+  $exit_code_provided = func_num_args() >= 3;
   $exit_code = 0;
 
   // Drupal installs can exceed PHP's default 128M memory_limit.
