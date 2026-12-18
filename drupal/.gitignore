@@ -9,6 +9,9 @@ web/themes/contrib/
 web/profiles/contrib/
 web/libraries/
 
+# Local runtime files: SQLite database, server log and pidfile.
+.data/
+
 # Ignore sensitive information
 web/sites/*/settings.local.php
 

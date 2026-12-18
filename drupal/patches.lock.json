@@ -1,0 +1,17 @@
+{
+    "_hash": "3ff372b134b9fad4edb9e615a6ec642eed352f5f87a2135580c7e4e4166e92a3",
+    "patches": {
+        "drupal/tome": [
+            {
+                "package": "drupal/tome",
+                "description": "Fix subprocess commands built with a joined string, not an argv array",
+                "url": "patches/tome-process-array-not-string.patch",
+                "sha256": "4cb12b1048c90d4e7a24b62fe589c6a94c82007c95478c613132030af9e7d867",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            }
+        ]
+    }
+}
