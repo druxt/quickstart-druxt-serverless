@@ -38,7 +38,7 @@ require_once __DIR__ . '/helpers.php';
 // Variables.
 // -----------------------------------------------------------------------------
 
-$db_file = resolve_env_value('DB_FILE', '/tmp/quickstart-serverless-drupal-site.sqlite')[0];
+$db_file = resolve_env_value('DB_FILE', default_db_file())[0];
 
 // -----------------------------------------------------------------------------
 
@@ -74,6 +74,7 @@ elseif (!str_contains($settings_contents, $active_include)) {
 PASS('settings.php includes settings.local.php.');
 
 TASK('Configuring the SQLite database at %s.', $db_file);
+ensure_runtime_dir();
 if (file_exists($db_file)) {
   unlink($db_file);
 }

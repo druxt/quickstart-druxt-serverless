@@ -67,11 +67,19 @@ echo "==> Greeting new terminals with the welcome guide"
 # terminal opens depends on the client. Every interactive shell, not once: a
 # one-shot marker gets spent by whichever shell the editor opens first, which
 # is rarely the one the user is looking at.
+#
+# The marker line keeps a re-run (a rebuild that reuses the home volume, or
+# running this script by hand) from appending a second greeting.
+WELCOME_MARKER="# druxt-quickstart-serverless welcome guide"
 for rc in "$HOME/.bashrc" "$HOME/.zshrc"; do
+  if [ -f "$rc" ] && grep -qxF "$WELCOME_MARKER" "$rc"; then
+    continue
+  fi
   cat >> "$rc" <<SH
 
+$WELCOME_MARKER
 case \$- in
-  *i*) cat "$(pwd)/.devcontainer/WELCOME.txt" ;;
+  *i*) bash "$(pwd)/.devcontainer/welcome.sh" ;;
 esac
 SH
 done
@@ -87,4 +95,4 @@ echo "==> Running npm install (triggers the full setup pipeline)"
 npm install --loglevel=error
 
 echo "==> Ready"
-cat .devcontainer/WELCOME.txt
+bash .devcontainer/welcome.sh

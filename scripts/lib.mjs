@@ -18,6 +18,13 @@ export const DRUPAL_DIR = path.join(ROOT, 'drupal')
 export const NUXT_DIR = path.join(ROOT, 'nuxt')
 export const ENV_FILE = path.join(ROOT, '.env')
 export const SETUP_LOCK_DIR = path.join(ROOT, '.setup.lock')
+export const SETUP_RECOVERY_DIR = path.join(ROOT, '.setup.lock.recovery')
+// This checkout's backend runtime files - the same paths runtime_dir()
+// in drupal/.devtools/helpers.php uses.
+export const RUNTIME_DIR = path.join(DRUPAL_DIR, '.data')
+export const DEFAULT_DB_FILE = path.join(RUNTIME_DIR, 'site.sqlite')
+export const SERVER_LOG_FILE = path.join(RUNTIME_DIR, 'php-server.log')
+export const SERVER_PID_FILE = path.join(RUNTIME_DIR, 'php-server.pid')
 
 /**
  * What to tell a Windows user instead of failing midway: the local
@@ -46,23 +53,69 @@ export const WINDOWS_HELP = [
  * still running when the user follows an error message that says to run
  * `npm run setup`.
  */
-export function setupLockInfo() {
-  let raw
+function readSetupLock() {
   try {
-    raw = JSON.parse(fs.readFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), 'utf8'))
+    return JSON.parse(fs.readFileSync(path.join(SETUP_LOCK_DIR, 'lock.json'), 'utf8'))
   } catch {
+    return null
+  }
+}
+
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    // EPERM: it exists, it just belongs to another user.
+    return error.code === 'EPERM'
+  }
+}
+
+/**
+ * Remove a stale lock, but only the one that was found stale.
+ *
+ * Checking the lock and removing it are two steps, so two setups that
+ * both see the same stale lock could interleave: one removes it and takes
+ * a fresh lock, then the other removes that live lock. The recovery lock
+ * makes the recheck-and-remove exclusive, and the recheck only removes a
+ * lock still naming the same dead owner. A contender that loses the
+ * recovery lock leaves the lock alone and reports it held.
+ */
+function clearStaleSetupLock(stale) {
+  try {
+    fs.mkdirSync(SETUP_RECOVERY_DIR)
+  } catch {
+    return false
+  }
+  try {
+    const current = readSetupLock()
+    if (
+      !current ||
+      current.pid !== stale.pid ||
+      current.startedAt !== stale.startedAt ||
+      processAlive(current.pid)
+    ) {
+      return false
+    }
+    fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
+    return true
+  } finally {
+    fs.rmSync(SETUP_RECOVERY_DIR, { recursive: true, force: true })
+  }
+}
+
+export function setupLockInfo() {
+  const raw = readSetupLock()
+  if (!raw) {
     // Directory without a readable lock.json: either mid-write by the
     // other setup, or debris - treat as held, staleness can't be proven.
     return fs.existsSync(SETUP_LOCK_DIR) ? { pid: null, startedAt: null } : null
   }
-  try {
-    process.kill(raw.pid, 0)
+  if (processAlive(raw.pid)) {
     return raw
-  } catch {
-    // The owning process is gone (crash, container rebuild) - stale.
-    fs.rmSync(SETUP_LOCK_DIR, { recursive: true, force: true })
-    return null
   }
+  // The owning process is gone (crash, container rebuild) - stale.
+  return clearStaleSetupLock(raw) ? null : raw
 }
 
 export function acquireSetupLock() {
@@ -96,7 +149,8 @@ export function setupLockContentionMessage() {
     `another setup is already running in this checkout${describeLockAge(setupLockInfo())}.\n` +
     '  In a dev container that is the automatic post-create setup - let it\n' +
     '  finish. Two setups at once corrupt nuxt/node_modules and drupal/vendor.\n' +
-    '  If that setup crashed, delete .setup.lock/ and re-run.'
+    '  If that setup crashed, delete .setup.lock/ (and .setup.lock.recovery/,\n' +
+    '  if present) and re-run.'
   )
 }
 
@@ -388,6 +442,27 @@ export function foregroundNpm(args, opts = {}) {
 }
 
 /**
+ * The PID of this checkout's own .devtools server, or null.
+ *
+ * The same test as own_server_pid() in drupal/.devtools/helpers.php: the
+ * process named in this checkout's pidfile, still running as `php -S`.
+ * A listener on the port alone proves nothing - it can be another
+ * checkout of this repo, or another project entirely.
+ */
+export function ownServerPid(pidFile = SERVER_PID_FILE) {
+  let pid
+  try {
+    pid = Number(fs.readFileSync(pidFile, 'utf8').trim())
+  } catch {
+    return null
+  }
+  if (!Number.isInteger(pid) || pid <= 0) return null
+  const result = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' })
+  const command = (result.stdout || '').trim()
+  return command.includes('php') && command.includes(' -S ') ? pid : null
+}
+
+/**
  * Make sure a backend is available for the frontend to talk to:
  * start the .devtools PHP server when BASE_URL is loopback and down;
  * never start anything for DDEV/external backends.
@@ -413,6 +488,14 @@ export async function ensureBackend() {
   }
 
   if (await isPortOpen(backend.host, backend.port)) {
+    if (ownServerPid() === null) {
+      exitWithError(
+        `Port ${backend.port} is in use, but not by this checkout's backend.\n\n` +
+          '  Another project, or another copy of this one, is serving there, and\n' +
+          '  the frontend would talk to the wrong site. Stop that server, or set\n' +
+          '  WEBSERVER_PORT in .env to a free port and run `npm run devtools -- start`.'
+      )
+    }
     console.log(`Backend (running): ${backend.url}`)
     console.log('')
     return backend
@@ -424,7 +507,7 @@ export async function ensureBackend() {
   const up = await waitForPort(backend.host, backend.port, 30)
   if (!up) {
     console.error(`Backend did not come up at ${backend.url}`)
-    console.error('Log: /tmp/quickstart-serverless-drupal-php-server.log')
+    console.error(`Log: ${path.relative(ROOT, SERVER_LOG_FILE)}`)
     process.exit(1)
   }
 

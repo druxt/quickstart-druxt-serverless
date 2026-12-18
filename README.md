@@ -54,6 +54,23 @@ On Windows, use the dev container, WSL2, or a container backend - see
 [nvm](https://github.com/nvm-sh/nvm) or [mise](https://mise.jdx.dev/) users:
 `nvm use` / `mise install` provides the pinned versions.
 
+### Node versions
+
+The site runs on [Node 16](.nvmrc), because Nuxt 2 and Druxt 0.x need
+it. `.nvmrc`, `mise.toml` and the dev container all pin it: use it for
+`npm install`, `npm run dev`, `npm run generate` and the other site
+commands.
+
+The repository's own checks at the root, the `lint:*` scripts and
+`npm run test:scripts`, need Node 22, the version CI runs them on. They
+are not part of the site, so nothing pins Node 22. Run them with any
+Node 22, such as through mise or nvm:
+
+```bash
+mise exec node@22 -- npm run test:scripts
+nvm exec 22 npm run lint:js
+```
+
 ### One-command setup (local PHP + SQLite, no Docker)
 
 1. Create your repository from this template (or clone it), then from
