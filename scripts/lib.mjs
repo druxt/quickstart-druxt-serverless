@@ -220,6 +220,20 @@ export function readEnv() {
  * mismatched BASE_URL would silently run commands against the wrong
  * site.
  */
+/**
+ * The host of the Lando project committed in drupal/: Lando serves a
+ * project at `<name>.lndo.site`, the name taken from drupal/.lando.yml.
+ */
+export function landoProjectHost() {
+  try {
+    const config = fs.readFileSync(path.join(DRUPAL_DIR, '.lando.yml'), 'utf8')
+    const match = config.match(/^name:\s*(\S+)\s*$/m)
+    return match ? `${match[1]}.lndo.site` : null
+  } catch {
+    return null
+  }
+}
+
 export function ddevProjectHost() {
   try {
     const config = fs.readFileSync(path.join(DRUPAL_DIR, '.ddev', 'config.yaml'), 'utf8')
@@ -239,7 +253,19 @@ export function ddevProjectHost() {
  * loopback IP *addresses* but keep distinct *hostnames*, so they
  * correctly classify as external and are never started from here.
  */
-export function backendInfo(env = readEnv()) {
+/**
+ * The .env values with an exported BASE_URL taking precedence, as it does
+ * for Nuxt: nuxt.config.js loads .env through dotenv, which never
+ * overrides a variable already set. Reading .env alone would check one
+ * backend while Nuxt builds against another, or refuse to run at all
+ * when .env is absent.
+ */
+export function readEffectiveEnv(processEnv = process.env) {
+  const env = readEnv()
+  return processEnv.BASE_URL ? { ...env, BASE_URL: processEnv.BASE_URL } : env
+}
+
+export function backendInfo(env = readEffectiveEnv()) {
   const url = env.BASE_URL
   if (!url) {
     return { managed: false, url: null, host: null, port: null }

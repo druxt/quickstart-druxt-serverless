@@ -23,11 +23,13 @@ import {
   foregroundNpm,
   FRONTEND_PORTS,
   isPortOpen,
+  landoProjectHost,
   MINIMUM_PHP,
   miseAvailable,
   phpBelowMinimum,
   phpVersion,
   printCommands,
+  readEffectiveEnv,
   readEnv,
   releaseSetupLock,
   run,
@@ -343,6 +345,28 @@ describe('ddevProjectHost', () => {
     const config = fs.readFileSync(path.join(DRUPAL_DIR, '.ddev', 'config.yaml'), 'utf8')
     const name = config.match(/^name:\s*(\S+)\s*$/m)[1]
     assert.equal(ddevProjectHost(), `${name}.ddev.site`)
+  })
+})
+
+describe('landoProjectHost', () => {
+  it('names the Lando project committed in drupal/', () => {
+    // login and drush reject a *.lndo.site BASE_URL naming another
+    // project, so this has to track the real config rather than a copy.
+    const config = fs.readFileSync(path.join(DRUPAL_DIR, '.lando.yml'), 'utf8')
+    const name = config.match(/^name:\s*(\S+)\s*$/m)[1]
+    assert.equal(landoProjectHost(), `${name}.lndo.site`)
+  })
+})
+
+describe('readEffectiveEnv', () => {
+  it('lets an exported BASE_URL win over .env, as Nuxt does', () => {
+    const env = readEffectiveEnv({ BASE_URL: 'https://backend.example' })
+    assert.equal(env.BASE_URL, 'https://backend.example')
+    assert.equal(backendInfo(env).url, 'https://backend.example')
+  })
+
+  it('falls back to .env when BASE_URL is not exported', () => {
+    assert.deepEqual(readEffectiveEnv({}), readEnv())
   })
 })
 

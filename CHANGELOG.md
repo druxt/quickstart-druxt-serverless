@@ -28,6 +28,13 @@ minor is for.
 - Drupal 9 to **Drupal 11.5.1**, with druxt on 1.3 and tome on 1.16,
   both D11-compatible releases.
 - The Gitpod configuration is gone, replaced by a dev container and CI.
+- The committed configuration installs with the **Minimal** profile,
+  not Standard: Drupal 11.5's Standard profile runs an install hook that
+  a configuration install can't use. Drupal refuses a configuration
+  import that changes a site's install profile, so a site installed from
+  an earlier copy can't import this configuration as it is. Keep
+  `profile: standard` and the `standard` module in that site's
+  `core.extension.yml`, or reinstall it from this configuration.
 
 ### Features
 
