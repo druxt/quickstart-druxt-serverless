@@ -25,7 +25,7 @@ minor is for.
 
 ### Breaking changes
 
-- Drupal 9 to **Drupal 11.4.14**, with druxt on 1.3 and tome on 1.16,
+- Drupal 9 to **Drupal 11.5.1**, with druxt on 1.3 and tome on 1.16,
   both D11-compatible releases.
 - The Gitpod configuration is gone, replaced by a dev container and CI.
 
@@ -108,8 +108,10 @@ minor is for.
 
 ### Dependencies
 
-- Drupal core 11.4.14, the latest patch release within the existing
-  constraint.
+- Drupal core 11.5.1, the latest release within the existing constraint,
+  with the config re-exported from 11.5. The site installs from the Minimal
+  profile: 11.5's Standard profile has an install hook, and Drupal refuses
+  to install a profile with one from existing config.
 - `drupal/druxt` `^1.3.1` and `drupal/decoupled_router` `^2.0`, locked at
   1.3.1 and 2.0.7. decoupled_router 2.0.7 gave
   `RouterPathTranslatorSubscriber::onPathTranslation()` a `: void` return

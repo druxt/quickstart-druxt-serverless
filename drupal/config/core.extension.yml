@@ -32,18 +32,20 @@ module:
   menu_link_content: 0
   menu_ui: 0
   mysql: 0
-  sqlite: 0
   node: 0
   options: 0
   page_cache: 0
   path: 0
   path_alias: 0
   search: 0
+  search_user: 0
   serialization: 0
   shortcut: 0
+  sqlite: 0
   system: 0
   taxonomy: 0
   text: 0
+  text_with_summary: 0
   tome: 0
   tome_base: 0
   tome_static: 0
@@ -53,8 +55,8 @@ module:
   user: 0
   views_ui: 0
   views: 10
-  standard: 1000
+  minimal: 1000
 theme:
   bartik: 0
   seven: 0
-profile: standard
+profile: minimal
