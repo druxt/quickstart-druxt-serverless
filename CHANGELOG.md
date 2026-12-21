@@ -112,6 +112,8 @@ minor is for.
   with the config re-exported from 11.5. The site installs from the Minimal
   profile: 11.5's Standard profile has an install hook, and Drupal refuses
   to install a profile with one from existing config.
+- JSON:API Resources 1.10.0 for SA-CONTRIB-2026-0417, a critical information
+  disclosure, and composer/installers 2.4.0 for its own advisory.
 - `drupal/druxt` `^1.3.1` and `drupal/decoupled_router` `^2.0`, locked at
   1.3.1 and 2.0.7. decoupled_router 2.0.7 gave
   `RouterPathTranslatorSubscriber::onPathTranslation()` a `: void` return
