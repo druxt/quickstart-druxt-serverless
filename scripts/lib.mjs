@@ -581,10 +581,9 @@ export async function ensureBackend() {
 
   console.log('Backend not running - starting it via drupal/.devtools...')
   console.log('')
-  // The start script takes its port from WEBSERVER_PORT, so an exported
-  // BASE_URL has to name it there too, or the server comes up elsewhere.
-  const env = process.env.BASE_URL ? { WEBSERVER_PORT: String(backend.port) } : undefined
-  runDevtools('start', [], { env })
+  // The start script takes its port from WEBSERVER_PORT, which can differ
+  // from the one BASE_URL names - and BASE_URL is the one Nuxt will use.
+  runDevtools('start', [], { env: { WEBSERVER_PORT: String(backend.port) } })
   const up = await waitForPort(backend.host, backend.port, 30)
   if (!up) {
     console.error(`Backend did not come up at ${backend.url}`)

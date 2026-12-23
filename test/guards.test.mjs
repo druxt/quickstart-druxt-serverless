@@ -259,30 +259,35 @@ describe('an exported BASE_URL', () => {
     )
   })
 
-  it('starts the backend on the port it names, not on WEBSERVER_PORT', async () => {
-    const { server, port } = await occupy()
-    await new Promise((resolve) => server.close(resolve))
-    writeEnv(['BASE_URL=http://127.0.0.1:8888', 'WEBSERVER_PORT=8888'])
+  // Without an export, .env can still hold two ports: a start with one
+  // exported saves BASE_URL there and leaves WEBSERVER_PORT alone.
+  for (const source of ['exported', 'saved in .env']) {
+    it(`starts the backend on the port a BASE_URL ${source} names, not on WEBSERVER_PORT`, async () => {
+      const exported = source === 'exported'
+      const { server, port } = await occupy()
+      await new Promise((resolve) => server.close(resolve))
+      writeEnv([`BASE_URL=http://127.0.0.1:${exported ? 8888 : port}`, 'WEBSERVER_PORT=8888'])
 
-    // A php that reports the port it was given and fails, so the run ends
-    // there instead of waiting for a server.
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-port-php-'))
-    fs.writeFileSync(path.join(bin, 'php'), '#!/bin/sh\necho "port:$WEBSERVER_PORT"\nexit 1\n', {
-      mode: 0o755,
+      // A php that reports the port it was given and fails, so the run ends
+      // there instead of waiting for a server.
+      const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-port-php-'))
+      fs.writeFileSync(path.join(bin, 'php'), '#!/bin/sh\necho "port:$WEBSERVER_PORT"\nexit 1\n', {
+        mode: 0o755,
+      })
+      fs.mkdirSync(path.join(workspace, 'drupal'), { recursive: true })
+
+      const { code, output } = await run('dev.mjs', {
+        env: {
+          ...(exported && { BASE_URL: `http://127.0.0.1:${port}` }),
+          PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        },
+      })
+      fs.rmSync(bin, { recursive: true, force: true })
+
+      assert.notEqual(code, 0)
+      assert.match(output, new RegExp(`port:${port}\\b`))
     })
-    fs.mkdirSync(path.join(workspace, 'drupal'), { recursive: true })
-
-    const { code, output } = await run('dev.mjs', {
-      env: {
-        BASE_URL: `http://127.0.0.1:${port}`,
-        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-      },
-    })
-    fs.rmSync(bin, { recursive: true, force: true })
-
-    assert.notEqual(code, 0)
-    assert.match(output, new RegExp(`port:${port}\\b`))
-  })
+  }
 })
 
 describe('the project guard', () => {
