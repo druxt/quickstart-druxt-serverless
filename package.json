@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "description": "Druxt quickstart (serverless): full static, no live Drupal backend at runtime - Drupal/Tome only matter at build time.",
-  "packageManager": "npm@8.15.0",
+  "packageManager": "npm@8.19.2",
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
