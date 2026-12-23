@@ -15,6 +15,19 @@ While it does, the usual 0.x reading applies:
 - **Patch** - fixes and dependency updates that leave the documented
   setup alone.
 
+## Unreleased
+
+### Changed
+
+- Druxt 0.26: `druxt-site` `^0.16.0`, which brings `druxt` 0.26.0 and the
+  other Druxt packages of that release. `npm run generate` and
+  `npm run start` keep the JSON:API index and menus for 60 seconds, the page
+  cache max-age now set in `drupal/config`. Druxt 0.26.0 has breaking changes,
+  none in a part this starterkit uses out of the box. See the
+  [release notes](https://github.com/druxt/druxt.js/releases/tag/druxt%400.26.0)
+  before upgrading a site built from an earlier version.
+- Node 16.18.1 and npm 8.19.2, the versions the other starter kits pin.
+
 ## 0.3.0 (2026-08-21)
 
 A full modernization: Drupal 11, a local backend that needs no Docker,
