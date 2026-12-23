@@ -212,35 +212,54 @@ export function readEnv() {
 }
 
 /**
- * The hostname this repo's own DDEV project serves at, read from
- * drupal/.ddev/config.yaml - or null if there is no DDEV config.
- *
- * Used to reject a *.ddev.site BASE_URL that names some OTHER DDEV
- * project: `ddev drush` always targets the project in drupal/, so a
- * mismatched BASE_URL would silently run commands against the wrong
- * site.
+ * The top-level `name` in a DDEV or Lando config, or null when the file is
+ * missing or the name can't be read. Quotes and a trailing comment are both
+ * valid YAML there.
  */
-/**
- * The host of the Lando project committed in drupal/: Lando serves a
- * project at `<name>.lndo.site`, the name taken from drupal/.lando.yml.
- */
-export function landoProjectHost() {
+export function projectName(file) {
   try {
-    const config = fs.readFileSync(path.join(DRUPAL_DIR, '.lando.yml'), 'utf8')
-    const match = config.match(/^name:\s*(\S+)\s*$/m)
-    return match ? `${match[1]}.lndo.site` : null
+    const match = fs
+      .readFileSync(file, 'utf8')
+      .match(/^name:[ \t]*(['"]?)([^\s'"#]+)\1[ \t]*(?:[ \t]#.*)?\r?$/m)
+    return match ? match[2] : null
   } catch {
     return null
   }
 }
 
+/** The host of the DDEV project committed in drupal/, or null. */
 export function ddevProjectHost() {
-  try {
-    const config = fs.readFileSync(path.join(DRUPAL_DIR, '.ddev', 'config.yaml'), 'utf8')
-    const match = config.match(/^name:\s*(\S+)\s*$/m)
-    return match ? `${match[1]}.ddev.site` : null
-  } catch {
-    return null
+  const name = projectName(path.join(DRUPAL_DIR, '.ddev', 'config.yaml'))
+  return name && `${name}.ddev.site`
+}
+
+/** The host of the Lando project committed in drupal/, or null. */
+export function landoProjectHost() {
+  const name = projectName(path.join(DRUPAL_DIR, '.lando.yml'))
+  return name && `${name}.lndo.site`
+}
+
+/**
+ * Refuse a DDEV or Lando BASE_URL that isn't the project in drupal/.
+ *
+ * `ddev drush` and `lando drush` always target the project in drupal/, so
+ * a BASE_URL naming another one would silently run against the wrong
+ * site. A project name that can't be read is refused too: without it
+ * there is nothing to compare.
+ */
+export function requireOwnProject(backend) {
+  const [tool, file, expected] = backend.lando
+    ? ['Lando', 'drupal/.lando.yml', landoProjectHost()]
+    : ['DDEV', 'drupal/.ddev/config.yaml', ddevProjectHost()]
+  if (!expected) {
+    exitWithError(
+      `Unable to read the ${tool} project name from ${file} - refusing to run without checking that BASE_URL (${backend.url}) names this project.`
+    )
+  }
+  if (backend.host !== expected) {
+    exitWithError(
+      `BASE_URL (${backend.url}) names a different ${tool} project than ${file} (${expected}) - refusing to run against the wrong site.`
+    )
   }
 }
 
@@ -265,7 +284,23 @@ export function readEffectiveEnv(processEnv = process.env) {
   return processEnv.BASE_URL === undefined ? env : { ...env, BASE_URL: processEnv.BASE_URL }
 }
 
-export function backendInfo(env = readEffectiveEnv()) {
+/**
+ * readEffectiveEnv() for the commands: every one of them picks its backend
+ * from this, so an empty export stops here. Left to run, it would read as
+ * no backend at all, and `npm run reset` would skip its external-backend
+ * guard and delete the local database.
+ */
+function commandEnv() {
+  if (process.env.BASE_URL === '') {
+    exitWithError(
+      'BASE_URL is exported but empty, which hides the one in .env.\n' +
+        'Run `unset BASE_URL`, or export the backend URL, then re-run.'
+    )
+  }
+  return readEffectiveEnv()
+}
+
+export function backendInfo(env = commandEnv()) {
   const url = env.BASE_URL
   if (!url) {
     return { managed: false, url: null, host: null, port: null }
@@ -488,9 +523,10 @@ export function foregroundNpm(args, opts = {}) {
  * The same test as own_server_pid() in drupal/.devtools/helpers.php: the
  * process named in this checkout's pidfile, still running as `php -S`.
  * A listener on the port alone proves nothing - it can be another
- * checkout of this repo, or another project entirely.
+ * checkout of this repo, or another project entirely. Nor does a running
+ * server of ours, if it is bound to a port other than the one asked for.
  */
-export function ownServerPid(pidFile = SERVER_PID_FILE) {
+export function ownServerPid(port, pidFile = SERVER_PID_FILE) {
   let pid
   try {
     pid = Number(fs.readFileSync(pidFile, 'utf8').trim())
@@ -500,7 +536,8 @@ export function ownServerPid(pidFile = SERVER_PID_FILE) {
   if (!Number.isInteger(pid) || pid <= 0) return null
   const result = spawnSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8' })
   const command = (result.stdout || '').trim()
-  return command.includes('php') && command.includes(' -S ') ? pid : null
+  const bound = command.match(/ -S \S*:(\d+)(?:\s|$)/)
+  return command.includes('php') && bound && Number(bound[1]) === port ? pid : null
 }
 
 /**
@@ -518,12 +555,6 @@ export async function ensureBackend() {
           'automatically after create). Wait for it to finish, then re-run.'
       )
     }
-    if (process.env.BASE_URL === '') {
-      exitWithError(
-        'BASE_URL is exported but empty, which hides the one in .env from Nuxt.\n' +
-          'Run `unset BASE_URL`, or export the backend URL, then re-run.'
-      )
-    }
     exitWithError('No BASE_URL in .env - run `npm run setup` first.')
   }
 
@@ -535,7 +566,7 @@ export async function ensureBackend() {
   }
 
   if (await isPortOpen(backend.host, backend.port)) {
-    if (ownServerPid() === null) {
+    if (ownServerPid(backend.port) === null) {
       exitWithError(
         `Port ${backend.port} is in use, but not by this checkout's backend.\n\n` +
           '  Another project, or another copy of this one, is serving there, and\n' +

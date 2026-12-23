@@ -66,7 +66,9 @@ function occupyPort(port) {
  * and reaches its port handling, then fails trying to start Nuxt - there
  * is no nuxt/ in the throwaway workspace, which is what ends each run.
  */
-function stubBackend() {
+async function stubBackend() {
+  const free = await occupy()
+  await new Promise((resolve) => free.server.close(resolve))
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-stub-php-'))
   const script = path.join(bin, 'php')
   fs.writeFileSync(
@@ -77,10 +79,12 @@ function stubBackend() {
       "  response.writeHead(302, { location: '/user/login' })",
       '  response.end()',
       '})',
-      "server.listen(0, '127.0.0.1', () => console.log(server.address().port))",
+      "server.listen(Number(process.argv[3].split(':')[1]), '127.0.0.1', () =>",
+      '  console.log(server.address().port)',
+      ')',
     ].join('\n')
   )
-  const child = spawn(process.execPath, [script, '-S', '127.0.0.1'], {
+  const child = spawn(process.execPath, [script, '-S', `127.0.0.1:${free.port}`], {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const runtime = path.join(workspace, 'drupal', '.data')
@@ -109,9 +113,11 @@ function writeEnv(lines) {
 /** Async so an in-process stub server can still answer the child. */
 function run(script, { env = {}, stripPhp = false } = {}) {
   return new Promise((resolve) => {
-    // PORT picks which branch of dev.mjs runs, so never inherit it.
+    // PORT picks which branch of dev.mjs runs, and an exported BASE_URL
+    // wins over the .env a case writes, so never inherit either.
     const childEnv = { ...process.env }
     delete childEnv.PORT
+    delete childEnv.BASE_URL
     Object.assign(childEnv, env)
     if (stripPhp) {
       // An empty directory, not node's own: that one can hold a php too.
@@ -218,6 +224,41 @@ describe('an exported BASE_URL', () => {
     assert.match(output, /BASE_URL is exported but empty/)
   })
 
+  for (const script of ['drush.mjs', 'login.mjs', 'reset.mjs']) {
+    it(`refuses an empty one in ${script}, before it picks a backend`, async () => {
+      // With an external backend in .env, reading the empty export as "no
+      // backend" would send these to the local site - and reset would
+      // delete its database.
+      const database = path.join(workspace, 'keep.sqlite')
+      fs.writeFileSync(database, 'data')
+      writeEnv(['BASE_URL=https://backend.example', `DB_FILE=${database}`])
+
+      const { code, output } = await run(script, { env: { BASE_URL: '' }, stripPhp: true })
+
+      assert.equal(code, 1)
+      assert.match(output, /BASE_URL is exported but empty/)
+      assert.ok(fs.existsSync(database))
+    })
+  }
+
+  it('does not take our server on one port for a listener on another', async () => {
+    const backend = await stubBackend()
+    const other = await occupy()
+    writeEnv([`BASE_URL=http://127.0.0.1:${backend.port}`])
+
+    const { code, output } = await run('dev.mjs', {
+      env: { BASE_URL: `http://127.0.0.1:${other.port}` },
+    })
+    other.server.close()
+    backend.server.close()
+
+    assert.equal(code, 1)
+    assert.match(
+      output,
+      new RegExp(`Port ${other.port} is in use, but not by this checkout's backend`)
+    )
+  })
+
   it('starts the backend on the port it names, not on WEBSERVER_PORT', async () => {
     const { server, port } = await occupy()
     await new Promise((resolve) => server.close(resolve))
@@ -242,6 +283,34 @@ describe('an exported BASE_URL', () => {
     assert.notEqual(code, 0)
     assert.match(output, new RegExp(`port:${port}\\b`))
   })
+})
+
+describe('the project guard', () => {
+  const cases = [
+    ['lndo.site', '.lando.yml'],
+    ['ddev.site', '.ddev/config.yaml'],
+  ]
+  for (const [domain, file] of cases) {
+    for (const script of ['drush.mjs', 'login.mjs']) {
+      it(`refuses another ${domain} project, or an unreadable name, in ${script}`, async () => {
+        const config = path.join(workspace, 'drupal', file)
+        fs.mkdirSync(path.dirname(config), { recursive: true })
+        writeEnv([`BASE_URL=http://other.${domain}`])
+
+        fs.writeFileSync(config, 'name: mine # project\n')
+        const other = await run(script, { stripPhp: true })
+        assert.equal(other.code, 1)
+        assert.match(other.output, /names a different/)
+
+        fs.writeFileSync(config, 'recipe: drupal11\n')
+        const unreadable = await run(script, { stripPhp: true })
+        assert.equal(unreadable.code, 1)
+        assert.match(unreadable.output, /Unable to read the/)
+
+        fs.rmSync(config)
+      })
+    }
+  }
 })
 
 describe('the Windows guard', () => {

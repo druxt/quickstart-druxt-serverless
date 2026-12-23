@@ -5,14 +5,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  DRUPAL_DIR,
-  backendInfo,
-  exitWithError,
-  ddevProjectHost,
-  landoProjectHost,
-  run,
-} from './lib.mjs'
+import { DRUPAL_DIR, backendInfo, exitWithError, requireOwnProject, run } from './lib.mjs'
 
 const drushArgs = process.argv.slice(2)
 
@@ -26,26 +19,11 @@ try {
   }
 
   if (backend.lando) {
-    // `lando` always targets the project in drupal/ - reject a BASE_URL
-    // naming some OTHER Lando project, as the DDEV branch does below.
-    const expected = landoProjectHost()
-    if (expected && backend.host !== expected) {
-      exitWithError(
-        `BASE_URL (${backend.url}) names a different Lando project than drupal/.lando.yml (${expected}) - refusing to run against the wrong site.`
-      )
-    }
+    requireOwnProject(backend)
     // Inside Lando, drush must run in the container.
     run('lando', ['drush', ...drushArgs], { cwd: DRUPAL_DIR })
   } else if (backend.ddev) {
-    // `ddev drush` always targets the project in drupal/ - reject a
-    // BASE_URL naming some OTHER DDEV project before running commands
-    // against the wrong site.
-    const expected = ddevProjectHost()
-    if (expected && backend.host !== expected) {
-      exitWithError(
-        `BASE_URL (${backend.url}) names a different DDEV project than drupal/.ddev/config.yaml (${expected}) - refusing to run against the wrong site.`
-      )
-    }
+    requireOwnProject(backend)
     // Inside DDEV, drush must run in the container.
     run('ddev', ['drush', ...drushArgs], { cwd: DRUPAL_DIR })
   } else {
