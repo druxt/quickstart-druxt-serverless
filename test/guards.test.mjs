@@ -206,6 +206,44 @@ describe('the backend guard', () => {
   })
 })
 
+describe('an exported BASE_URL', () => {
+  it('refuses an empty one instead of checking a backend Nuxt will not use', async () => {
+    const backend = await stubBackend()
+    writeEnv([`BASE_URL=http://127.0.0.1:${backend.port}`])
+
+    const { code, output } = await run('dev.mjs', { env: { BASE_URL: '' } })
+    backend.server.close()
+
+    assert.equal(code, 1)
+    assert.match(output, /BASE_URL is exported but empty/)
+  })
+
+  it('starts the backend on the port it names, not on WEBSERVER_PORT', async () => {
+    const { server, port } = await occupy()
+    await new Promise((resolve) => server.close(resolve))
+    writeEnv(['BASE_URL=http://127.0.0.1:8888', 'WEBSERVER_PORT=8888'])
+
+    // A php that reports the port it was given and fails, so the run ends
+    // there instead of waiting for a server.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-port-php-'))
+    fs.writeFileSync(path.join(bin, 'php'), '#!/bin/sh\necho "port:$WEBSERVER_PORT"\nexit 1\n', {
+      mode: 0o755,
+    })
+    fs.mkdirSync(path.join(workspace, 'drupal'), { recursive: true })
+
+    const { code, output } = await run('dev.mjs', {
+      env: {
+        BASE_URL: `http://127.0.0.1:${port}`,
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      },
+    })
+    fs.rmSync(bin, { recursive: true, force: true })
+
+    assert.notEqual(code, 0)
+    assert.match(output, new RegExp(`port:${port}\\b`))
+  })
+})
+
 describe('the Windows guard', () => {
   it('names the routes that work instead of failing part way through', async () => {
     writeEnv([])

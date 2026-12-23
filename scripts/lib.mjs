@@ -256,13 +256,13 @@ export function ddevProjectHost() {
 /**
  * The .env values with an exported BASE_URL taking precedence, as it does
  * for Nuxt: nuxt.config.js loads .env through dotenv, which never
- * overrides a variable already set. Reading .env alone would check one
- * backend while Nuxt builds against another, or refuse to run at all
- * when .env is absent.
+ * overrides a variable already set, not even an empty one. Reading .env
+ * alone would check one backend while Nuxt builds against another, or
+ * refuse to run at all when .env is absent.
  */
 export function readEffectiveEnv(processEnv = process.env) {
   const env = readEnv()
-  return processEnv.BASE_URL ? { ...env, BASE_URL: processEnv.BASE_URL } : env
+  return processEnv.BASE_URL === undefined ? env : { ...env, BASE_URL: processEnv.BASE_URL }
 }
 
 export function backendInfo(env = readEffectiveEnv()) {
@@ -518,6 +518,12 @@ export async function ensureBackend() {
           'automatically after create). Wait for it to finish, then re-run.'
       )
     }
+    if (process.env.BASE_URL === '') {
+      exitWithError(
+        'BASE_URL is exported but empty, which hides the one in .env from Nuxt.\n' +
+          'Run `unset BASE_URL`, or export the backend URL, then re-run.'
+      )
+    }
     exitWithError('No BASE_URL in .env - run `npm run setup` first.')
   }
 
@@ -544,7 +550,10 @@ export async function ensureBackend() {
 
   console.log('Backend not running - starting it via drupal/.devtools...')
   console.log('')
-  runDevtools('start')
+  // The start script takes its port from WEBSERVER_PORT, so an exported
+  // BASE_URL has to name it there too, or the server comes up elsewhere.
+  const env = process.env.BASE_URL ? { WEBSERVER_PORT: String(backend.port) } : undefined
+  runDevtools('start', [], { env })
   const up = await waitForPort(backend.host, backend.port, 30)
   if (!up) {
     console.error(`Backend did not come up at ${backend.url}`)

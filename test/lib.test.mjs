@@ -365,6 +365,12 @@ describe('readEffectiveEnv', () => {
     assert.equal(backendInfo(env).url, 'https://backend.example')
   })
 
+  it('keeps an exported empty BASE_URL, which dotenv does not override either', () => {
+    const env = readEffectiveEnv({ BASE_URL: '' })
+    assert.equal(env.BASE_URL, '')
+    assert.equal(backendInfo(env).url, null)
+  })
+
   it('falls back to .env when BASE_URL is not exported', () => {
     assert.deepEqual(readEffectiveEnv({}), readEnv())
   })

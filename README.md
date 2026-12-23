@@ -52,7 +52,8 @@ On Windows, use the dev container, WSL2, or a container backend - see
 [Windows](#windows).
 
 [nvm](https://github.com/nvm-sh/nvm) or [mise](https://mise.jdx.dev/) users:
-`nvm use` / `mise install` provides the pinned versions.
+`mise install` provides the pinned Node and PHP. `nvm use` selects Node
+only, so install PHP separately.
 
 ### Node versions
 

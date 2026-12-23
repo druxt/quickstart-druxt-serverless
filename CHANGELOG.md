@@ -115,6 +115,7 @@ minor is for.
 
 ### Dependencies
 
+- Twig 3.32.1, which fixes four advisories, one of them high severity.
 - Drupal core 11.5.1, the latest release within the existing constraint,
   with the config re-exported from 11.5. The site installs from the Minimal
   profile: 11.5's Standard profile has an install hook, and Drupal refuses
