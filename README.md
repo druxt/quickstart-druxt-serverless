@@ -63,9 +63,9 @@ it. `.nvmrc`, `mise.toml` and the dev container all pin it: use it for
 commands.
 
 The repository's own checks at the root, the `lint:*` scripts and
-`npm run test:scripts`, need Node 22, the version CI runs them on. They
-are not part of the site, so nothing pins Node 22. Run them with any
-Node 22, such as through mise or nvm:
+`npm run test:scripts`, need Node 22.18 or newer, the minimum of the
+locked lint tools. They are not part of the site, so nothing pins that
+version. Run them through mise or nvm:
 
 ```bash
 mise exec node@22 -- npm run test:scripts

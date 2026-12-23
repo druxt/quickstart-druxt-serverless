@@ -11,12 +11,14 @@ import {
   SERVER_PID_FILE,
   backendInfo,
   exitWithError,
+  provisionedDbFile,
   readEnv,
   runDevtools,
 } from './lib.mjs'
 
-// Same precedence as drupal/.devtools: environment, then .env, then default.
-const dbFile = process.env.DB_FILE || readEnv().DB_FILE || DEFAULT_DB_FILE
+// The database provision installed. Without one, the same precedence as
+// drupal/.devtools: environment, then .env, then default.
+const dbFile = provisionedDbFile() || process.env.DB_FILE || readEnv().DB_FILE || DEFAULT_DB_FILE
 const logFile = SERVER_LOG_FILE
 const pidFile = SERVER_PID_FILE
 

@@ -29,6 +29,7 @@ import {
   phpVersion,
   phpBelowMinimum,
   printCommands,
+  readEffectiveEnv,
   readEnv,
   toolAvailable,
 } from './lib.mjs'
@@ -66,7 +67,7 @@ async function main() {
   // need installing, and that path (npm install in nuxt/) needs neither
   // PHP nor Composer, so it must not be blocked on them either. runSetup
   // handles the external branch itself (frontend-only).
-  const backend = backendInfo(env)
+  const backend = backendInfo(readEffectiveEnv())
   const externalBackend = backend.url && !backend.managed
 
   if (IS_WINDOWS && !externalBackend) {

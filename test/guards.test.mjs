@@ -224,6 +224,18 @@ describe('an exported BASE_URL', () => {
     assert.match(output, /BASE_URL is exported but empty/)
   })
 
+  it('decides what setup installs, before it replaces the local database', async () => {
+    writeEnv(['BASE_URL=http://127.0.0.1:8888'])
+
+    const external = await run('setup.mjs', { env: { BASE_URL: 'https://backend.example' } })
+    assert.match(external.output, /points at an external backend \(https:\/\/backend\.example\)/)
+    assert.doesNotMatch(external.output, /Provisioning the site/)
+
+    const empty = await run('setup.mjs', { env: { BASE_URL: '' } })
+    assert.equal(empty.code, 1)
+    assert.match(empty.output, /BASE_URL is exported but empty/)
+  })
+
   for (const script of ['drush.mjs', 'login.mjs', 'reset.mjs']) {
     it(`refuses an empty one in ${script}, before it picks a backend`, async () => {
       // With an external backend in .env, reading the empty export as "no
@@ -288,6 +300,35 @@ describe('an exported BASE_URL', () => {
       assert.match(output, new RegExp(`port:${port}\\b`))
     })
   }
+})
+
+describe('reset', () => {
+  it('deletes the database provision installed, not the one DB_FILE names now', async () => {
+    const installed = path.join(workspace, "it's installed.sqlite")
+    const other = path.join(workspace, 'other.sqlite')
+    fs.writeFileSync(installed, '')
+    fs.writeFileSync(other, '')
+    const site = path.join(workspace, 'drupal/web/sites/default')
+    fs.mkdirSync(site, { recursive: true })
+    // As .devtools/provision writes it, through var_export().
+    fs.writeFileSync(
+      path.join(site, 'settings.local.php'),
+      `<?php\n  'database' => '${installed.replace("'", "\\'")}',\n`
+    )
+    writeEnv(['BASE_URL=http://127.0.0.1:8888', `DB_FILE=${other}`])
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-reset-php-'))
+    fs.writeFileSync(path.join(bin, 'php'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+
+    const { code } = await run('reset.mjs', {
+      env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+    })
+    fs.rmSync(bin, { recursive: true, force: true })
+    fs.rmSync(path.join(workspace, 'drupal/web'), { recursive: true, force: true })
+
+    assert.equal(code, 0)
+    assert.equal(fs.existsSync(installed), false)
+    assert.ok(fs.existsSync(other))
+  })
 })
 
 describe('the project guard', () => {

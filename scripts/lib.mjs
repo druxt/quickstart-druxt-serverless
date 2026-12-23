@@ -264,6 +264,28 @@ export function requireOwnProject(backend) {
 }
 
 /**
+ * The SQLite file .devtools/provision installed the site into, or null.
+ *
+ * Provision takes DB_FILE from its own invocation and writes the result to
+ * settings.local.php, so that file is the one record of which database
+ * Drupal uses. Resolving DB_FILE again could name a different file.
+ */
+export function provisionedDbFile() {
+  try {
+    const settings = fs.readFileSync(
+      path.join(DRUPAL_DIR, 'web', 'sites', 'default', 'settings.local.php'),
+      'utf8'
+    )
+    const match = settings.match(/'database' => '((?:[^'\\]|\\.)*)'/)
+    const file = match && match[1].replace(/\\(['\\])/g, '$1')
+    // A relative path depends on Drupal's working directory, not ours.
+    return file && path.isAbsolute(file) ? file : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Classify the backend that BASE_URL points at.
  *
  * `managed: true` means a loopback URL - the PHP built-in server run by
@@ -284,6 +306,10 @@ export function readEffectiveEnv(processEnv = process.env) {
   return processEnv.BASE_URL === undefined ? env : { ...env, BASE_URL: processEnv.BASE_URL }
 }
 
+export const EMPTY_BASE_URL =
+  'BASE_URL is exported but empty, which hides the one in .env.\n' +
+  'Run `unset BASE_URL`, or export the backend URL, then re-run.'
+
 /**
  * readEffectiveEnv() for the commands: every one of them picks its backend
  * from this, so an empty export stops here. Left to run, it would read as
@@ -292,10 +318,7 @@ export function readEffectiveEnv(processEnv = process.env) {
  */
 function commandEnv() {
   if (process.env.BASE_URL === '') {
-    exitWithError(
-      'BASE_URL is exported but empty, which hides the one in .env.\n' +
-        'Run `unset BASE_URL`, or export the backend URL, then re-run.'
-    )
+    exitWithError(EMPTY_BASE_URL)
   }
   return readEffectiveEnv()
 }

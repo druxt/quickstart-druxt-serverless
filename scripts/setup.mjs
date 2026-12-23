@@ -22,6 +22,7 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
+  EMPTY_BASE_URL,
   NUXT_DIR,
   SPLASH,
   backendInfo,
@@ -128,7 +129,12 @@ async function doSetup({ splash }) {
   console.log('Setting up the Druxt quickstart (serverless) (Drupal backend + Nuxt frontend)...')
   console.log('')
 
-  const backend = backendInfo(readEnv())
+  // Thrown, not exited, for the same reason as the lock in runSetup().
+  if (process.env.BASE_URL === '') throw new Error(EMPTY_BASE_URL)
+
+  // An exported BASE_URL is the backend Nuxt will use, so it decides here
+  // too: provisioning replaces the local database.
+  const backend = backendInfo()
 
   if (backend.url && !backend.managed) {
     console.log(`BASE_URL points at an external backend (${backend.url}) - frontend-only setup.`)
@@ -156,7 +162,9 @@ async function doSetup({ splash }) {
 
   console.log('')
   console.log('==> Starting the backend (drupal/.devtools/start)')
-  runDevtools('start')
+  runDevtools('start', [], {
+    env: process.env.BASE_URL ? { WEBSERVER_PORT: String(backend.port) } : undefined,
+  })
 
   const env = readEnv()
   console.log('')
