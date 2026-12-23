@@ -39,6 +39,11 @@ require_once __DIR__ . '/helpers.php';
 // -----------------------------------------------------------------------------
 
 $db_file = resolve_env_value('DB_FILE', default_db_file())[0];
+// Recorded in settings.local.php, which Drupal and `npm run reset` read from
+// other working directories, so a relative path is fixed to this one.
+if (!str_starts_with($db_file, '/')) {
+  $db_file = getcwd() . '/' . $db_file;
+}
 
 // -----------------------------------------------------------------------------
 

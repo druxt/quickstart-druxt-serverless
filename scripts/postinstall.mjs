@@ -80,7 +80,10 @@ async function main() {
     return
   }
 
-  if (env.BASE_URL && !externalBackend) {
+  // Only a local URL saved in .env shows that setup ran: the start script
+  // writes it. A saved DDEV or remote URL says nothing about a local
+  // backend that an exported BASE_URL now selects.
+  if (backendInfo(env).managed && !externalBackend) {
     console.log('  Already set up - backend, site and .env are in place.')
     console.log('')
     printCommands()

@@ -226,14 +226,41 @@ describe('an exported BASE_URL', () => {
 
   it('decides what setup installs, before it replaces the local database', async () => {
     writeEnv(['BASE_URL=http://127.0.0.1:8888'])
+    // npm succeeds and php records its calls, so setup runs to its end and
+    // any provisioning would show.
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-setup-bin-'))
+    const calls = path.join(bin, 'php-calls')
+    fs.writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(bin, 'php'), `#!/bin/sh\necho "$@" >> '${calls}'\n`, {
+      mode: 0o755,
+    })
+    fs.mkdirSync(path.join(workspace, 'nuxt'), { recursive: true })
+    const PATH = `${bin}${path.delimiter}${process.env.PATH}`
 
-    const external = await run('setup.mjs', { env: { BASE_URL: 'https://backend.example' } })
+    const external = await run('setup.mjs', { env: { BASE_URL: 'https://backend.example', PATH } })
+    const empty = await run('setup.mjs', { env: { BASE_URL: '', PATH } })
+    const provisioned = fs.existsSync(calls) && fs.readFileSync(calls, 'utf8')
+    fs.rmSync(bin, { recursive: true, force: true })
+    fs.rmSync(path.join(workspace, 'nuxt'), { recursive: true, force: true })
+
+    assert.equal(external.code, 0)
     assert.match(external.output, /points at an external backend \(https:\/\/backend\.example\)/)
-    assert.doesNotMatch(external.output, /Provisioning the site/)
-
-    const empty = await run('setup.mjs', { env: { BASE_URL: '' } })
     assert.equal(empty.code, 1)
     assert.match(empty.output, /BASE_URL is exported but empty/)
+    assert.doesNotMatch(String(provisioned), /\.devtools/)
+  })
+
+  it('does not take a saved DDEV URL as proof that the local backend is set up', async () => {
+    writeEnv(['BASE_URL=http://quickstart-druxt-serverless.ddev.site'])
+
+    const { code, output } = await run('postinstall.mjs', {
+      env: { BASE_URL: 'http://127.0.0.1:8888', CI: '' },
+      stripPhp: true,
+    })
+
+    assert.equal(code, 0)
+    assert.doesNotMatch(output, /Already set up/)
+    assert.match(output, /The backend needs PHP/)
   })
 
   for (const script of ['drush.mjs', 'login.mjs', 'reset.mjs']) {
@@ -303,6 +330,23 @@ describe('an exported BASE_URL', () => {
 })
 
 describe('reset', () => {
+  it('resolves a relative DB_FILE from drupal/, as provision does', async () => {
+    const database = path.join(workspace, 'drupal', '.data', 'relative.sqlite')
+    fs.mkdirSync(path.dirname(database), { recursive: true })
+    fs.writeFileSync(database, '')
+    writeEnv(['BASE_URL=http://127.0.0.1:8888', 'DB_FILE=.data/relative.sqlite'])
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'druxt-reset-php-'))
+    fs.writeFileSync(path.join(bin, 'php'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+
+    const { code } = await run('reset.mjs', {
+      env: { PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+    })
+    fs.rmSync(bin, { recursive: true, force: true })
+
+    assert.equal(code, 0)
+    assert.equal(fs.existsSync(database), false)
+  })
+
   it('deletes the database provision installed, not the one DB_FILE names now', async () => {
     const installed = path.join(workspace, "it's installed.sqlite")
     const other = path.join(workspace, 'other.sqlite')

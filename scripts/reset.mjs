@@ -5,8 +5,10 @@
  */
 
 import fs from 'node:fs'
+import path from 'node:path'
 import {
   DEFAULT_DB_FILE,
+  DRUPAL_DIR,
   SERVER_LOG_FILE,
   SERVER_PID_FILE,
   backendInfo,
@@ -17,8 +19,11 @@ import {
 } from './lib.mjs'
 
 // The database provision installed. Without one, the same precedence as
-// drupal/.devtools: environment, then .env, then default.
-const dbFile = provisionedDbFile() || process.env.DB_FILE || readEnv().DB_FILE || DEFAULT_DB_FILE
+// drupal/.devtools: environment, then .env, then default - and the same
+// base for a relative path, which is drupal/.
+const dbFile =
+  provisionedDbFile() ||
+  path.resolve(DRUPAL_DIR, process.env.DB_FILE || readEnv().DB_FILE || DEFAULT_DB_FILE)
 const logFile = SERVER_LOG_FILE
 const pidFile = SERVER_PID_FILE
 
